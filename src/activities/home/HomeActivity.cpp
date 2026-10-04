@@ -28,6 +28,7 @@
 #include "../reader/BookStatsActivity.h"
 #include "../reader/BookStatsTracking.h"
 #include "../reader/EpubReaderUtils.h"
+#include "AppCapabilities.h"
 #include "BookActions.h"
 #include "BookmarkStore.h"
 #include "ClippingStore.h"
@@ -67,6 +68,7 @@ enum class HomeMenuAction {
   Bookmarks,
   FileTransfer,
   Settings,
+  Apps,
 };
 
 struct HomeMenuEntry {
@@ -76,7 +78,7 @@ struct HomeMenuEntry {
 };
 
 struct HomeMenuEntries {
-  static constexpr int kCapacity = 8;
+  static constexpr int kCapacity = 8 + (CROSSINK_APP_HAS_APPS ? 1 : 0);
   std::array<HomeMenuEntry, kCapacity> entries{};
   int count = 0;
 
@@ -251,6 +253,9 @@ void appendHomeMenuItems(HomeMenuEntries& items, bool hasPlugins, bool hasReadin
   if (hasBookmarks || hasClippings) {
     items.push({savedItemsLabel(hasBookmarks, hasClippings), BookmarkIcon, HomeMenuAction::Bookmarks});
   }
+#if CROSSINK_APP_HAS_APPS
+  items.push({tr(STR_APPS), Apps, HomeMenuAction::Apps});
+#endif
 
   items.push({tr(STR_FILE_TRANSFER), Transfer, HomeMenuAction::FileTransfer});
   items.push({tr(STR_SETTINGS_TITLE), Settings, HomeMenuAction::Settings});
@@ -279,6 +284,9 @@ HomeMenuEntries buildMinimalMenuItems(bool hasPlugins, bool hasReadingStats, boo
   if (hasReadingStats) {
     items.push({tr(STR_READING_STATS), Chart, HomeMenuAction::ReadingStats});
   }
+#if CROSSINK_APP_HAS_APPS
+  items.push({tr(STR_APPS), Apps, HomeMenuAction::Apps});
+#endif
 
   items.push({tr(STR_FILE_TRANSFER), Transfer, HomeMenuAction::FileTransfer});
   return items;
@@ -306,6 +314,8 @@ HomeMenuAction homeActionForInitialMenuItem(HomeMenuItem item) {
       return HomeMenuAction::FileTransfer;
     case HomeMenuItem::SETTINGS_MENU:
       return HomeMenuAction::Settings;
+    case HomeMenuItem::APPS:
+      return HomeMenuAction::Apps;
     case HomeMenuItem::NONE:
     default:
       return HomeMenuAction::ContinueReading;
@@ -511,7 +521,7 @@ static_assert(HomeActivity::kMaxCachedBooks >= LyraCarouselMetrics::values.homeR
               "kMaxCachedBooks must cover all carousel slots");
 
 int HomeActivity::getMenuItemCount() const {
-  if (coverGridUi) return static_cast<int>(recentBooks.size()) + (4 + hasPlugins);
+  if (coverGridUi) return static_cast<int>(recentBooks.size()) + coverGridTabCount(hasPlugins);
   const auto& metrics = UITheme::getInstance().getMetrics();
   int count = 4;  // File Browser, Library, File transfer, Settings
   if (!metrics.homeContinueReadingInMenu && !recentBooks.empty()) {
@@ -524,6 +534,9 @@ int HomeActivity::getMenuItemCount() const {
     count++;
   }
   if (hasBookmarks || hasClippings) {
+    count++;
+  }
+  if (CROSSINK_APP_HAS_APPS) {
     count++;
   }
   return count;
@@ -875,19 +888,24 @@ void HomeActivity::onEnter() {
     const int base = static_cast<int>(recentBooks.size());
     switch (initialMenuItem) {
       case HomeMenuItem::FILE_BROWSER:
-        selectorIndex = base;
+        selectorIndex = base + coverGridTabIndex(CoverGridTab::Browse, hasPlugins);
         break;
       case HomeMenuItem::LIBRARY:
-        selectorIndex = base + 1;
+        selectorIndex = base + coverGridTabIndex(CoverGridTab::Library, hasPlugins);
         break;
       case HomeMenuItem::PLUGINS:
-        selectorIndex = base + 2;
+        if (hasPlugins) selectorIndex = base + coverGridTabIndex(CoverGridTab::Plugins, hasPlugins);
         break;
       case HomeMenuItem::FILE_TRANSFER:
-        selectorIndex = base + 2 + hasPlugins;
+        selectorIndex = base + coverGridTabIndex(CoverGridTab::Transfer, hasPlugins);
         break;
       case HomeMenuItem::SETTINGS_MENU:
-        selectorIndex = base + 3 + hasPlugins;
+        selectorIndex = base + coverGridTabIndex(CoverGridTab::Settings, hasPlugins);
+        break;
+      case HomeMenuItem::APPS:
+        if (coverGridTabPresent(CoverGridTab::Apps, hasPlugins)) {
+          selectorIndex = base + coverGridTabIndex(CoverGridTab::Apps, hasPlugins);
+        }
         break;
       case HomeMenuItem::NONE:
         break;
@@ -1535,6 +1553,7 @@ void HomeActivity::loop() {
     }
 
     const int bookCount = static_cast<int>(recentBooks.size());
+    const int tabCount = coverGridTabCount(hasPlugins);
     const auto cycleBand = [this](const int base, const int count, const int dir) {
       if (count <= 0) return;
       const int current = selectorIndex - base;
@@ -1544,11 +1563,11 @@ void HomeActivity::loop() {
     };
     buttonNavigator.onPressAndContinuous({MappedInputManager::Button::Up}, [&] { cycleBand(0, bookCount, -1); });
     buttonNavigator.onPressAndContinuous({MappedInputManager::Button::Down}, [&] { cycleBand(0, bookCount, 1); });
-    buttonNavigator.onPressAndContinuous({MappedInputManager::Button::Left}, [this, &cycleBand] {
-      cycleBand(static_cast<int>(recentBooks.size()), 4 + hasPlugins, -1);
+    buttonNavigator.onPressAndContinuous({MappedInputManager::Button::Left}, [this, &cycleBand, tabCount] {
+      cycleBand(static_cast<int>(recentBooks.size()), tabCount, -1);
     });
-    buttonNavigator.onPressAndContinuous({MappedInputManager::Button::Right}, [this, &cycleBand] {
-      cycleBand(static_cast<int>(recentBooks.size()), 4 + hasPlugins, 1);
+    buttonNavigator.onPressAndContinuous({MappedInputManager::Button::Right}, [this, &cycleBand, tabCount] {
+      cycleBand(static_cast<int>(recentBooks.size()), tabCount, 1);
     });
     return;
   }
@@ -1608,6 +1627,9 @@ void HomeActivity::loop() {
             break;
           case HomeMenuAction::FileTransfer:
             onFileTransferOpen();
+            break;
+          case HomeMenuAction::Apps:
+            onAppsOpen();
             break;
           case HomeMenuAction::ContinueReading:
           case HomeMenuAction::Settings:
@@ -1855,6 +1877,9 @@ void HomeActivity::loop() {
         break;
       case HomeMenuAction::Settings:
         onSettingsOpen();
+        break;
+      case HomeMenuAction::Apps:
+        onAppsOpen();
         break;
     }
   };
@@ -2113,29 +2138,25 @@ void HomeActivity::activateCoverGridSelection() {
     return;
   }
   const int tab = selectorIndex - static_cast<int>(recentBooks.size());
-  switch (tab) {
-    case 0:
+  if (tab < 0 || tab >= coverGridTabCount(hasPlugins)) return;
+  switch (coverGridTabAt(tab, hasPlugins)) {
+    case CoverGridTab::Browse:
       onFileBrowserOpen();
       break;
-    case 1:
+    case CoverGridTab::Library:
       onLibraryOpen();
       break;
-    case 2:
-      if (hasPlugins) {
-        onPluginsOpen();
-      } else {
-        onFileTransferOpen();
-      }
+    case CoverGridTab::Plugins:
+      onPluginsOpen();
       break;
-    case 3:
-      if (hasPlugins) {
-        onFileTransferOpen();
-      } else {
-        onSettingsOpen();
-      }
+    case CoverGridTab::Apps:
+      onAppsOpen();
       break;
-    case 4:
-      if (hasPlugins) onSettingsOpen();
+    case CoverGridTab::Transfer:
+      onFileTransferOpen();
+      break;
+    case CoverGridTab::Settings:
+      onSettingsOpen();
       break;
   }
 }
@@ -2449,6 +2470,8 @@ void HomeActivity::onSettingsOpen() { activityManager.goToSettings(); }
 void HomeActivity::onFileTransferOpen() { activityManager.goToFileTransfer(); }
 
 void HomeActivity::onPluginsOpen() { activityManager.goToPlugins(); }
+
+void HomeActivity::onAppsOpen() { activityManager.goToApps(); }
 
 void HomeActivity::onReadingStatsOpen() {
   if (!SETTINGS.shouldTrackReadingStats()) return;
