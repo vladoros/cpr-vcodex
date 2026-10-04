@@ -52,7 +52,7 @@ struct LiveLightSwipeState {
 #endif
 
 enum class RequestUpdateResult { Rendered, Rejected };
-enum class HomeMenuItem { NONE, FILE_BROWSER, LIBRARY, FILE_TRANSFER, SETTINGS_MENU, PLUGINS };
+enum class HomeMenuItem { NONE, FILE_BROWSER, LIBRARY, FILE_TRANSFER, SETTINGS_MENU, PLUGINS, APPS };
 
 /**
  * ActivityManager
@@ -172,6 +172,7 @@ class ActivityManager {
   void goToSettings(bool dismissOnUpSwipe = false, bool openLanguageDownloads = false,
                     bool touchscreenRecovery = false);
   void markReleaseNotesShown() { releaseNotesShown = true; }
+  void goToApps();
   void goToFileBrowser(std::string path = {});
   void goToLibrary();
   void goToBrowser();

@@ -178,7 +178,9 @@ enum UIIcon {
   Hotspot,
   Chart,
   BookCheck,
-  Plugins
+  Plugins,
+  Apps,
+  Bluetooth
 };
 
 // Default theme implementation (Classic Theme)
