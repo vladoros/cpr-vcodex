@@ -9,6 +9,12 @@ A cache is a saved copy of work the reader has already done, so it does not have
 
 Everything is kept in a hidden folder called `.crosspoint` on the SD card. It holds the caches and also your personal data: settings, reading progress, bookmarks, clippings, reading stats, and saved Wi-Fi networks. CrossInk does not change the contents of your book files.
 
+The Weather and Stock Ticker apps keep these files in the same folder:
+
+- `weather_cache.json`: last fetched conditions and forecast
+- `stock_cache.json`: last fetched quotes
+- `stock_watchlist.json`: your stock watchlist (edit it from the `/stocks` web page)
+
 ## Clearing Cache Data
 
 Deleting the whole `.crosspoint` folder resets everything in it: caches, settings, saved Wi-Fi and server details, bookmarks, recently opened books, reading progress, and reading stats. Only do this if you want a completely fresh start.
