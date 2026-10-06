@@ -184,7 +184,9 @@ enum UIIcon {
   BookCheck,
   Plugins,
   Apps,
-  Bluetooth
+  Bluetooth,
+  Weather,
+  Stocks
 };
 
 // Default theme implementation (Classic Theme)
